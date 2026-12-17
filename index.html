@@ -3,16 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SyncDrop — Phone to PC Photo Sync</title>
+  <title>SyncDrop — Phone to PC Photo Sync (Supabase)</title>
   <style>
     :root {
       --bg: #0f172a;
       --card: #1e293b;
       --text: #f1f5f9;
       --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --success: #22c55e;
+      --accent: #3ecf8e; /* Supabase green */
+      --accent-hover: #34b27b;
       --danger: #ef4444;
       --border: #334155;
     }
@@ -27,16 +26,9 @@
       line-height: 1.5;
     }
 
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-    }
+    .container { max-width: 960px; margin: 0 auto; }
 
-    header {
-      text-align: center;
-      margin-bottom: 1.5rem;
-    }
-
+    header { text-align: center; margin-bottom: 1.5rem; }
     header h1 { font-size: 1.75rem; margin-bottom: 0.25rem; }
     header p { color: var(--muted); font-size: 0.95rem; }
 
@@ -46,8 +38,8 @@
       padding: 0.2rem 0.7rem;
       border-radius: 999px;
       font-size: 0.8rem;
-      background: #14532d;
-      color: #86efac;
+      background: #064e3b;
+      color: #6ee7b7;
     }
 
     .card {
@@ -70,35 +62,18 @@
 
     .upload-box:hover {
       border-color: var(--accent);
-      background: rgba(59, 130, 246, 0.06);
+      background: rgba(62, 207, 142, 0.06);
     }
 
     .upload-box input { display: none; }
 
-    .progress-wrap {
-      width: 100%;
-      height: 8px;
-      background: var(--bg);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 1rem;
-      display: none;
-    }
-
-    .progress-bar {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      transition: width 0.2s;
-    }
-
     .status {
-      margin-top: 0.65rem;
+      margin-top: 0.75rem;
       font-size: 0.9rem;
       text-align: center;
       min-height: 1.3rem;
     }
-    .status.ok { color: var(--success); }
+    .status.ok { color: var(--accent); }
     .status.err { color: var(--danger); }
 
     .gallery-header {
@@ -139,15 +114,8 @@
       flex: 1;
     }
 
-    .photo-name {
-      font-size: 0.85rem;
-      word-break: break-all;
-    }
-
-    .photo-time {
-      font-size: 0.75rem;
-      color: var(--muted);
-    }
+    .photo-name { font-size: 0.85rem; word-break: break-all; }
+    .photo-time { font-size: 0.75rem; color: var(--muted); }
 
     .actions {
       display: flex;
@@ -161,17 +129,17 @@
       border-radius: 7px;
       padding: 0.45rem 0.6rem;
       font-size: 0.82rem;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
-      color: #fff;
+      color: #022c22;
       background: var(--accent);
       transition: background 0.2s;
     }
 
     button:hover { background: var(--accent-hover); }
-    button.secondary { background: var(--border); }
+    button.secondary { background: var(--border); color: var(--text); }
     button.secondary:hover { background: #475569; }
-    button.danger { background: var(--danger); flex: 0 0 auto; }
+    button.danger { background: var(--danger); color: #fff; flex: 0 0 auto; }
     button.danger:hover { background: #dc2626; }
   </style>
 </head>
@@ -180,65 +148,45 @@
     <header>
       <h1>SyncDrop</h1>
       <p>Upload a photo from your phone and it appears instantly on your PC &amp; other devices.</p>
-      <span class="badge" id="connBadge">Connecting to live sync...</span>
+      <span class="badge" id="connBadge">Connecting...</span>
     </header>
 
-    <!-- Upload Area -->
     <section class="card">
       <label class="upload-box" for="fileInput">
         <input type="file" id="fileInput" accept="image/*" multiple />
         <strong style="font-size: 1.05rem;">Tap to Choose or Take a Photo</strong>
         <p style="color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem;">
-          Supports JPG, PNG, WebP, GIF (select multiple at once)
+          Supports JPG, PNG, WebP, GIF (multiple files supported)
         </p>
       </label>
-      <div class="progress-wrap" id="progressWrap">
-        <div class="progress-bar" id="progressBar"></div>
-      </div>
       <div class="status" id="status"></div>
     </section>
 
-    <!-- Live Synced Gallery -->
     <section class="card">
       <div class="gallery-header">
         <h2 style="font-size: 1.05rem;">Synced Photos (<span id="count">0</span>)</h2>
+        <button class="secondary" id="refreshBtn" style="flex: 0 0 auto;">Refresh</button>
       </div>
       <div class="gallery" id="gallery">
-        <p style="color: var(--muted); font-size: 0.9rem;">Waiting for photos...</p>
+        <p style="color: var(--muted); font-size: 0.9rem;">Loading photos...</p>
       </div>
     </section>
   </div>
 
-  <!-- Firebase v10 SDK (ES Modules) -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getFirestore, collection, addDoc, onSnapshot,
-      query, orderBy, deleteDoc, doc, serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-    import {
-      getStorage, ref, uploadBytesResumable,
-      getDownloadURL, deleteObject
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // =====================================================================
+    // STEP 1: PASTE YOUR SUPABASE URL & ANON KEY HERE
+    // (Found in Supabase Dashboard -> Project Settings -> API)
+    // =====================================================================
+    const SUPABASE_URL = "sb_publishable_lsDlKu2IdCLjARX2jGxTYQ_Ya2bH4L_";
+    const SUPABASE_ANON_KEY = "sb_secret_qF0nOx8m9r0r9G2pfPAacg_pM6renkZ";
+    const BUCKET_NAME = "photos";
 
-    // =====================================================================
-    // STEP 1: PASTE YOUR FIREBASE CONFIG HERE (from Firebase Console)
-    // =====================================================================
-    const firebaseConfig = {
-    apiKey: "AIzaSyA-eEHsDyYx0MAHMw1I1Tguajv98v7FLQA",
-    authDomain: "thing-5dfb4.firebaseapp.com",
-    projectId: "thing-5dfb4",
-    storageBucket: "thing-5dfb4.firebasestorage.app",
-    messagingSenderId: "32095444882",
-    appId: "1:32095444882:web:1ba60d6d4625705b376b4b"
-  };
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const storage = getStorage(app);
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const fileInput = document.getElementById("fileInput");
-    const progressWrap = document.getElementById("progressWrap");
-    const progressBar = document.getElementById("progressBar");
     const statusEl = document.getElementById("status");
     const galleryEl = document.getElementById("gallery");
     const countEl = document.getElementById("count");
@@ -249,53 +197,48 @@
       statusEl.className = "status " + type;
     }
 
-    // Upload photos directly to Firebase Storage & save metadata to Firestore
+    // Upload image to Supabase Storage & save record in "photos" table
     fileInput.addEventListener("change", async () => {
       const files = Array.from(fileInput.files);
       if (!files.length) return;
 
-      progressWrap.style.display = "block";
       for (const file of files) {
-        const storagePath = `synced_photos/${Date.now()}_${file.name}`;
-        const storageRef = ref(storage, storagePath);
-        const uploadTask = uploadBytesResumable(storageRef, file);
-
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const path = `${Date.now()}_${safeName}`;
         setStatus(`Uploading ${file.name}...`);
 
-        await new Promise((resolve) => {
-          uploadTask.on(
-            "state_changed",
-            (snapshot) => {
-              const pct = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
-              progressBar.style.width = `${pct}%`;
-            },
-            (err) => {
-              setStatus(`Error: ${err.message}`, "err");
-              resolve();
-            },
-            async () => {
-              const url = await getDownloadURL(uploadTask.snapshot.ref);
-              await addDoc(collection(db, "photos"), {
-                name: file.name,
-                url,
-                storagePath,
-                createdAt: serverTimestamp()
-              });
-              setStatus(`Synced "${file.name}" to all devices!`, "ok");
-              resolve();
-            }
-          );
-        });
+        const { error: uploadError } = await sb.storage
+          .from(BUCKET_NAME)
+          .upload(path, file);
+
+        if (uploadError) {
+          setStatus(`Upload error: ${uploadError.message}`, "err");
+          continue;
+        }
+
+        const { data: pubData } = sb.storage
+          .from(BUCKET_NAME)
+          .getPublicUrl(path);
+
+        const { error: dbError } = await sb
+          .from("photos")
+          .insert({
+            name: file.name,
+            url: pubData.publicUrl,
+            storage_path: path
+          });
+
+        if (dbError) {
+          setStatus(`Database error: ${dbError.message}`, "err");
+        } else {
+          setStatus(`Synced "${file.name}" to all devices!`, "ok");
+        }
       }
 
       fileInput.value = "";
-      setTimeout(() => {
-        progressWrap.style.display = "none";
-        progressBar.style.width = "0%";
-      }, 1500);
     });
 
-    // Download helper (forces download on PC & phone)
+    // Force browser download on PC or phone
     async function downloadPhoto(url, filename) {
       try {
         const res = await fetch(url);
@@ -313,66 +256,81 @@
       }
     }
 
-    // Real-time listener: updates EVERY open device automatically
-    const q = query(collection(db, "photos"), orderBy("createdAt", "desc"));
-    onSnapshot(
-      q,
-      (snapshot) => {
-        connBadge.textContent = "Live Sync Connected";
-        countEl.textContent = snapshot.size;
+    // Load all photos from Supabase
+    async function loadPhotos() {
+      const { data, error } = await sb
+        .from("photos")
+        .select("*")
+        .order("created_at", { ascending: false });
 
-        if (snapshot.empty) {
-          galleryEl.innerHTML = `<p style="color: var(--muted); font-size: 0.9rem;">No photos yet. Upload one from your phone!</p>`;
-          return;
-        }
-
-        galleryEl.innerHTML = "";
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          const timeText = data.createdAt?.toDate
-            ? data.createdAt.toDate().toLocaleString()
-            : "Just now";
-
-          const card = document.createElement("div");
-          card.className = "photo-card";
-          card.innerHTML = `
-            <img src="${data.url}" alt="${data.name}" loading="lazy" />
-            <div class="photo-meta">
-              <div class="photo-name">${data.name}</div>
-              <div class="photo-time">${timeText}</div>
-              <div class="actions">
-                <button class="dl-btn">Download</button>
-                <button class="secondary copy-btn">Link</button>
-                <button class="danger del-btn" title="Delete">✕</button>
-              </div>
-            </div>
-          `;
-
-          card.querySelector("img").addEventListener("click", () => window.open(data.url, "_blank"));
-          card.querySelector(".dl-btn").addEventListener("click", () => downloadPhoto(data.url, data.name));
-          card.querySelector(".copy-btn").addEventListener("click", () => {
-            navigator.clipboard.writeText(data.url);
-            setStatus(`Copied link for ${data.name}`, "ok");
-          });
-          card.querySelector(".del-btn").addEventListener("click", async () => {
-            if (!confirm(`Delete "${data.name}" from all devices?`)) return;
-            try {
-              await deleteObject(ref(storage, data.storagePath));
-            } catch (_) {}
-            await deleteDoc(doc(db, "photos", docSnap.id));
-            setStatus(`Deleted ${data.name}`, "ok");
-          });
-
-          galleryEl.appendChild(card);
-        });
-      },
-      (err) => {
-        connBadge.textContent = "Config Needed / Offline";
+      if (error) {
+        connBadge.textContent = "Setup Needed";
         connBadge.style.background = "#7f1d1d";
         connBadge.style.color = "#fca5a5";
-        setStatus(`Firebase error: ${err.message}`, "err");
+        galleryEl.innerHTML = `<p style="color: var(--danger);">Error: ${error.message}</p>`;
+        return;
       }
-    );
+
+      countEl.textContent = data.length;
+
+      if (data.length === 0) {
+        galleryEl.innerHTML = `<p style="color: var(--muted); font-size: 0.9rem;">No photos yet. Upload one from your phone!</p>`;
+        return;
+      }
+
+      galleryEl.innerHTML = "";
+      data.forEach((item) => {
+        const timeText = item.created_at
+          ? new Date(item.created_at).toLocaleString()
+          : "Just now";
+
+        const card = document.createElement("div");
+        card.className = "photo-card";
+        card.innerHTML = `
+          <img src="${item.url}" alt="${item.name}" loading="lazy" />
+          <div class="photo-meta">
+            <div class="photo-name">${item.name}</div>
+            <div class="photo-time">${timeText}</div>
+            <div class="actions">
+              <button class="dl-btn">Download</button>
+              <button class="secondary copy-btn">Link</button>
+              <button class="danger del-btn" title="Delete">✕</button>
+            </div>
+          </div>
+        `;
+
+        card.querySelector("img").addEventListener("click", () => window.open(item.url, "_blank"));
+        card.querySelector(".dl-btn").addEventListener("click", () => downloadPhoto(item.url, item.name));
+        card.querySelector(".copy-btn").addEventListener("click", () => {
+          navigator.clipboard.writeText(item.url);
+          setStatus(`Copied link for ${item.name}`, "ok");
+        });
+        card.querySelector(".del-btn").addEventListener("click", async () => {
+          if (!confirm(`Delete "${item.name}" from all devices?`)) return;
+          await sb.storage.from(BUCKET_NAME).remove([item.storage_path]);
+          await sb.from("photos").delete().eq("id", item.id);
+          setStatus(`Deleted ${item.name}`, "ok");
+        });
+
+        galleryEl.appendChild(card);
+      });
+    }
+
+    // Live Realtime sync across all open devices
+    sb.channel("photos-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "photos" },
+        () => loadPhotos()
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          connBadge.textContent = "Live Sync Connected";
+        }
+      });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadPhotos);
+    loadPhotos();
   </script>
 </body>
 </html>
